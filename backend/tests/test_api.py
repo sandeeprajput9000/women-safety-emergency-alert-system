@@ -3,7 +3,7 @@ from app import create_app, db
 
 @pytest.fixture
 def client():
-    app=create_app({'TESTING':True,'SQLALCHEMY_DATABASE_URI':'sqlite:///:memory:','JWT_SECRET_KEY':'test-secret','RATELIMIT_ENABLED':False})
+    app=create_app({'TESTING':True,'SQLALCHEMY_DATABASE_URI':'sqlite:///:memory:','JWT_SECRET_KEY':'test-secret-key-for-tests-at-least-32-bytes','RATELIMIT_ENABLED':False,'RATELIMIT_STORAGE_URI':'memory://'})
     with app.test_client() as c: yield c
 
 def auth(client,email='test@example.com'):

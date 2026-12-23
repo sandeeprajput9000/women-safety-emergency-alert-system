@@ -1,5 +1,5 @@
-import os, re
-from datetime import datetime, timedelta
+import os, re, secrets
+from datetime import datetime, timedelta, timezone
 from flask import Flask, request, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required, get_jwt_identity
@@ -12,6 +12,9 @@ from dotenv import load_dotenv
 load_dotenv()
 db = SQLAlchemy()
 
+def utc_now():
+    return datetime.now(timezone.utc)
+
 class User(db.Model):
     __tablename__='users'
     id=db.Column(db.Integer,primary_key=True)
@@ -20,8 +23,8 @@ class User(db.Model):
     password_hash=db.Column(db.String(255),nullable=False)
     phone=db.Column(db.String(30))
     role=db.Column(db.String(20),default='user',nullable=False)
-    created_at=db.Column(db.DateTime,default=datetime.utcnow)
-    updated_at=db.Column(db.DateTime,default=datetime.utcnow,onupdate=datetime.utcnow)
+    created_at=db.Column(db.DateTime,default=utc_now)
+    updated_at=db.Column(db.DateTime,default=utc_now,onupdate=utc_now)
     contacts=db.relationship('EmergencyContact',backref='user',lazy=True,cascade='all, delete-orphan')
     alerts=db.relationship('EmergencyAlert',backref='user',lazy=True,cascade='all, delete-orphan')
     def public(self):
@@ -35,8 +38,8 @@ class EmergencyContact(db.Model):
     phone=db.Column(db.String(30),nullable=False)
     relationship=db.Column(db.String(80))
     priority=db.Column(db.Integer,default=1)
-    created_at=db.Column(db.DateTime,default=datetime.utcnow)
-    updated_at=db.Column(db.DateTime,default=datetime.utcnow,onupdate=datetime.utcnow)
+    created_at=db.Column(db.DateTime,default=utc_now)
+    updated_at=db.Column(db.DateTime,default=utc_now,onupdate=utc_now)
     def public(self):
         return {'id':self.id,'name':self.name,'phone':self.phone,'relationship':self.relationship,'priority':self.priority}
 
@@ -50,8 +53,8 @@ class EmergencyAlert(db.Model):
     alert_type=db.Column(db.String(30),nullable=False)
     mode=db.Column(db.String(20),nullable=False)
     delivery_status=db.Column(db.String(40),default='provider_pending')
-    created_at=db.Column(db.DateTime,default=datetime.utcnow,index=True)
-    updated_at=db.Column(db.DateTime,default=datetime.utcnow,onupdate=datetime.utcnow)
+    created_at=db.Column(db.DateTime,default=utc_now,index=True)
+    updated_at=db.Column(db.DateTime,default=utc_now,onupdate=utc_now)
     logs=db.relationship('NotificationLog',backref='alert',lazy=True,cascade='all, delete-orphan')
     def public(self):
         return {'id':self.id,'client_id':self.client_id,'lat':self.latitude,'lon':self.longitude,'alert_type':self.alert_type,'mode':self.mode,'delivery_status':self.delivery_status,'created_at':self.created_at.isoformat()}
@@ -64,13 +67,14 @@ class NotificationLog(db.Model):
     recipient=db.Column(db.String(30))
     status=db.Column(db.String(40),nullable=False)
     provider_message_id=db.Column(db.String(120))
-    created_at=db.Column(db.DateTime,default=datetime.utcnow)
+    created_at=db.Column(db.DateTime,default=utc_now)
 
 def create_app(config=None):
     app=Flask(__name__)
     app.config['SQLALCHEMY_DATABASE_URI']=os.getenv('DATABASE_URL','sqlite:///women_safety.db')
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS']=False
-    app.config['JWT_SECRET_KEY']=os.getenv('JWT_SECRET_KEY','development-only-change-me')
+    app.config['JWT_SECRET_KEY']=os.getenv('JWT_SECRET_KEY') or secrets.token_hex(32)
+    app.config['RATELIMIT_STORAGE_URI']=os.getenv('RATELIMIT_STORAGE_URI','memory://')
     app.config['JWT_ACCESS_TOKEN_EXPIRES']=timedelta(hours=12)
     if config: app.config.update(config)
     db.init_app(app)
